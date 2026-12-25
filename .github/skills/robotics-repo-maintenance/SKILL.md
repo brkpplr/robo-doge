@@ -22,7 +22,7 @@ Use this skill for the two Freenove-derived Raspberry Pi robotics repositories i
    - `https://github.com/Freenove/Freenove_Robot_Dog_Kit_for_Raspberry_Pi.git`
    - `https://github.com/Freenove/Freenove_Big_Hexapod_Robot_Kit_for_Raspberry_Pi.git`
 5. Use `git fetch upstream --prune` to inspect upstream work. A plain `git push` must target `origin`, never Freenove.
-6. Do not force-push, reset, discard local work, or commit for the user unless explicitly requested.
+6. Do not force-push, reset, or discard local work. Commit coherent changes on the machine branch with traceable messages; do not silently commit someone else's edits.
 
 ## Upstream Synchronization
 
