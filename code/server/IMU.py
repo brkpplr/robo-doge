@@ -20,6 +20,7 @@ class IMU:
         self.pitch = 0
         self.roll =0
         self.yaw = 0
+        self.updated = False
         
         self.sensor = mpu6050(address=0x68)                    
         self.sensor.set_accel_range(mpu6050.ACCEL_RANGE_2G)   
@@ -121,6 +122,7 @@ class IMU:
         self.pitch = pitch
         self.roll =roll
         self.yaw = yaw
+        self.updated = True
         return self.pitch,self.roll,self.yaw
 
 # Main program logic follows:

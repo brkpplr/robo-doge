@@ -17,6 +17,11 @@ const poseInput = document.getElementById("pose-input");
 const statusEl = document.getElementById("status");
 const tableBody = document.getElementById("leg-table");
 const poseNameEl = document.getElementById("pose-name");
+const streamUrlEl = document.getElementById("stream-url");
+const liveStatusEl = document.getElementById("live-status");
+const liveTelemetryEl = document.getElementById("live-telemetry");
+const FORBIDDEN_LIVE_PORTS = new Set(["5001", "8001"]);
+let liveSource = null;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0f172a);
@@ -111,6 +116,18 @@ function restOnGround(solved) {
   nativeGroup.position.y = lowestNativeZ;
 }
 
+function applyBeliefOrientation(snapshot) {
+  nativeGroup.rotation.set(0, 0, 0);
+  const imu = snapshot && snapshot.imu;
+  if (!imu || !imu.updated || !imu.value) {
+    return;
+  }
+  const deg = THREE.MathUtils.degToRad;
+  nativeGroup.rotation.x = deg(Number(imu.value.pitch) || 0);
+  nativeGroup.rotation.y = deg(Number(imu.value.yaw) || 0);
+  nativeGroup.rotation.z = deg(Number(imu.value.roll) || 0);
+}
+
 function renderRobot(solved) {
   robotGroup.clear();
   restOnGround(solved);
@@ -132,28 +149,75 @@ function setStatus(message, kind) {
   statusEl.dataset.kind = kind || "ok";
 }
 
-function fillTable(solved) {
+function fillTable(solved, snapshot) {
   tableBody.replaceChildren();
+  const streamed = snapshot && snapshot.angle && snapshot.angle.value;
   for (const leg of solved.legs) {
     const row = document.createElement("tr");
-    const angles = leg.ok
-      ? `${leg.angles[0]}°, ${leg.angles[1]}°, ${leg.angles[2]}°`
-      : "IK failed";
+    const angles = streamed
+      ? streamed[leg.index].join("°, ") + "°"
+      : leg.ok
+        ? `${leg.angles[0]}°, ${leg.angles[1]}°, ${leg.angles[2]}°`
+        : "IK failed";
+    const source = streamed
+      ? "commanded"
+      : leg.ok
+        ? "commanded IK"
+        : "foot XYZ only";
     row.innerHTML = `
       <td><span class="swatch" style="background:#${LEG_COLORS[leg.index]
         .toString(16)
         .padStart(6, "0")}"></span>${leg.index}</td>
       <td>${leg.localPoint.map((value) => Number(value).toFixed(1)).join(", ")}</td>
       <td>${angles}</td>
-      <td>${leg.ok ? "commanded IK" : "foot XYZ only"}</td>`;
+      <td>${source}</td>`;
     tableBody.appendChild(row);
   }
 }
 
-function applyPose(point, label) {
+function fillTelemetry(snapshot) {
+  liveTelemetryEl.replaceChildren();
+  if (!snapshot) {
+    return;
+  }
+  const imu = snapshot.imu || {};
+  const rows = [
+    ["stamp", snapshot.timestamp_utc || String(snapshot.timestamp_unix_ms || "")],
+    ["label", snapshot.label || ""],
+    ["head", snapshot.head ? `${snapshot.head.value}° (${snapshot.head.source})` : ""],
+    ["height", snapshot.height ? `${snapshot.height.value} (${snapshot.height.source})` : ""],
+    [
+      "relax",
+      snapshot.relax_flag ? String(snapshot.relax_flag.value) : "",
+    ],
+    ["move_flag", snapshot.move_flag ? String(snapshot.move_flag.value) : ""],
+    [
+      "IMU",
+      imu.updated
+        ? `roll ${imu.value.roll}, pitch ${imu.value.pitch}, yaw ${imu.value.yaw} (${imu.source})`
+        : "not updated (balance off)",
+    ],
+  ];
+  for (const [key, value] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = key;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    liveTelemetryEl.append(dt, dd);
+  }
+}
+
+function applyPose(point, label, snapshot) {
   const solved = solvePose(point);
   renderRobot(solved);
-  fillTable(solved);
+  applyBeliefOrientation(snapshot);
+  if (snapshot && snapshot.head && Number.isFinite(Number(snapshot.head.value))) {
+    const headDeg = Number(snapshot.head.value);
+    head.rotation.z = THREE.MathUtils.degToRad(90 - headDeg);
+  } else {
+    head.rotation.z = 0;
+  }
+  fillTable(solved, snapshot);
   poseInput.value = formatPose(point);
   poseNameEl.textContent = label;
   const reach = solved.inReach
@@ -170,11 +234,69 @@ function applyPose(point, label) {
   }
 }
 
+function telemetryBaseUrl(raw) {
+  const parsed = new URL(raw, window.location.href);
+  if (FORBIDDEN_LIVE_PORTS.has(parsed.port)) {
+    throw new Error(
+      "Refusing TCP 5001/8001. Use the read-only pose port 5002.",
+    );
+  }
+  return parsed.origin;
+}
+
+function stopLive(reason) {
+  const wasLive = Boolean(liveSource);
+  if (liveSource) {
+    liveSource.close();
+    liveSource = null;
+  }
+  liveStatusEl.textContent =
+    reason ||
+    "Offline canned poses. Live disconnect never sends CMD_RELAX.";
+  if (
+    wasLive &&
+    poseNameEl.textContent.startsWith("Live")
+  ) {
+    poseNameEl.textContent = "Last live snapshot (disconnected)";
+  }
+}
+
+function applySnapshot(snapshot, label) {
+  const point = snapshot.point && snapshot.point.value;
+  if (!point) {
+    throw new Error("Snapshot missing commanded point.");
+  }
+  applyPose(point, label, snapshot);
+  fillTelemetry(snapshot);
+}
+
+function startLive() {
+  const origin = telemetryBaseUrl(streamUrlEl.value.trim());
+  stopLive("Connecting…");
+  const source = new EventSource(`${origin}/stream`);
+  liveSource = source;
+  source.addEventListener("pose", (event) => {
+    try {
+      const snapshot = JSON.parse(event.data);
+      applySnapshot(snapshot, "Live commanded/reconstructed");
+      liveStatusEl.textContent = `Live ${origin} — read-only port, not 5001.`;
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  });
+  source.onerror = () => {
+    setStatus("Live stream error or disconnected (read-only; no CMD_RELAX).", "warn");
+    liveStatusEl.textContent = "Live stream idle. Canned poses still work.";
+  };
+}
+
 function loadCanned(name) {
   const point = CANNED_POSES[name];
   if (!point) {
     return;
   }
+  stopLive();
+  fillTelemetry(null);
   const labels = {
     default: "Default stand",
     stop: "Stop",
@@ -190,12 +312,26 @@ document.querySelectorAll("[data-pose]").forEach((button) => {
 
 document.getElementById("load-pose").addEventListener("click", () => {
   try {
+    stopLive();
+    fillTelemetry(null);
     const point = parsePose(poseInput.value);
     applyPose(point, "Loaded 12-number pose");
     history.replaceState(null, "", "#loaded");
   } catch (error) {
     setStatus(error.message, "error");
   }
+});
+
+document.getElementById("live-connect").addEventListener("click", () => {
+  try {
+    startLive();
+  } catch (error) {
+    setStatus(error.message, "error");
+  }
+});
+
+document.getElementById("live-disconnect").addEventListener("click", () => {
+  stopLive("Disconnected from live stream (read-only; servos unchanged).");
 });
 
 function resize() {

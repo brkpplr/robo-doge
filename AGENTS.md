@@ -58,7 +58,7 @@ Important directories and files:
 - `code/client/point.txt`: desktop-side saved calibration pose.
 - `code/server/point.txt`: Pi-side saved calibration reference/offset source.
 - `docs/raspberry-pi-setup-and-debugging.md`: detailed historical runbook and diagnostic evidence.
-- `tools/offline-pose-viewer/`: browser 3D stick-figure of commanded `Control.point` (offline only). Open with a local static server as in `docs/offline-3d-pose-viewer.md`. It does not use TCP 5001 and must not be treated as measured ground truth.
+- `tools/offline-pose-viewer/`: browser 3D stick-figure of commanded `Control.point`. Canned poses work offline. Optional live data is HTTP port **5002** (`PoseStream.py`), not 5001 or 8001. Disconnecting 5002 must not send `CMD_RELAX` or move servos. See `docs/offline-3d-pose-viewer.md`.
 
 Do not modify root-level meta-repository files for a Robo-Doge-only task. Changes belong in this repository unless the user explicitly asks for a meta-repo change.
 
@@ -82,8 +82,9 @@ Connected devices and interfaces:
 - ADS7830 ADC: I2C address `0x48`.
 - Buzzer: GPIO17.
 - Camera: OV5647, detected by `rpicam-hello --list-cameras`.
-- Control TCP port: `5001`.
+- Control TCP port: `5001` (single client; disconnect still commands relax).
 - Camera TCP port: `8001`.
+- Read-only pose HTTP port: `5002` (multiple readers; disconnect is inert).
 
 Battery and voltage facts:
 
@@ -182,6 +183,7 @@ The server opens two sockets:
 
 - Port `5001`: command and telemetry connection.
 - Port `8001`: video connection.
+- Port `5002`: read-only commanded-pose HTTP/SSE stream. Not a substitute for 5001. Closing a 5002 client must not relax or actuate.
 
 The command path can work while the camera path fails. Do not treat camera errors as proof that servo control failed.
 
@@ -394,8 +396,9 @@ For a software-only change:
 For the offline 3D pose viewer:
 
 - Serve `tools/offline-pose-viewer/` over HTTP; do not open TCP 5001 or construct `Server` / `Control`.
-- Run `python -m unittest test_kinematics.py` from that folder.
+- Run `python -m unittest test_kinematics.py test_pose_stream.py` from that folder.
 - Treat the figure as commanded/reconstructed `Control.point`, never as measured pose.
+- Live viewer traffic belongs on HTTP 5002. Use `fake_pose_publisher.py` for a local stream. Do not claim a live robot check unless the Pi server was actually running and that was authorized.
 
 For a read-only Pi diagnostic:
 
