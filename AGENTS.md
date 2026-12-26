@@ -58,6 +58,7 @@ Important directories and files:
 - `code/client/point.txt`: desktop-side saved calibration pose.
 - `code/server/point.txt`: Pi-side saved calibration reference/offset source.
 - `docs/raspberry-pi-setup-and-debugging.md`: detailed historical runbook and diagnostic evidence.
+- `tools/offline-pose-viewer/`: browser 3D stick-figure of commanded `Control.point` (offline only). Open with a local static server as in `docs/offline-3d-pose-viewer.md`. It does not use TCP 5001 and must not be treated as measured ground truth.
 
 Do not modify root-level meta-repository files for a Robo-Doge-only task. Changes belong in this repository unless the user explicitly asks for a meta-repo change.
 
@@ -389,6 +390,12 @@ For a software-only change:
 - Run `git diff --check`.
 - Confirm no secrets or generated files were added.
 - Review the final diff and status.
+
+For the offline 3D pose viewer:
+
+- Serve `tools/offline-pose-viewer/` over HTTP; do not open TCP 5001 or construct `Server` / `Control`.
+- Run `python -m unittest test_kinematics.py` from that folder.
+- Treat the figure as commanded/reconstructed `Control.point`, never as measured pose.
 
 For a read-only Pi diagnostic:
 
