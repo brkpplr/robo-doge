@@ -77,16 +77,32 @@
       button:hover {
         filter: brightness(1.08);
       }
+      input[type="url"],
       textarea {
         width: 100%;
-        min-height: 7.2rem;
-        resize: vertical;
         background: #0b1220;
         color: var(--ink);
         border: 1px solid var(--line);
         border-radius: 6px;
         padding: 0.5rem;
         font: 0.85rem/1.4 ui-monospace, monospace;
+        margin: 0.35rem 0 0.2rem;
+      }
+      textarea {
+        min-height: 4.4rem;
+        resize: vertical;
+      }
+      #live-telemetry {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.15rem 0.6rem;
+        font-size: 0.8rem;
+      }
+      #live-telemetry dt {
+        opacity: 0.75;
+      }
+      #live-telemetry dd {
+        margin: 0;
       }
       table {
         width: 100%;
@@ -152,8 +168,8 @@
       <p class="banner">
         This is the pose the software believes: commanded
         <kbd>Control.point</kbd> plus reconstructed IK. It is not encoder
-        feedback, motion capture, or world odometry. There is no live robot
-        stream in this page.
+        feedback, motion capture, or world odometry. Live data, when
+        connected, is the same belief stream — not measured ground truth.
       </p>
       <p class="muted">
         Body frame only. Hips use the <kbd>postureBalance</kbd> /
@@ -161,6 +177,14 @@
         native +Z (point Y) points toward the feet.
       </p>
       <p class="muted">Now showing: <strong id="pose-name">default</strong></p>
+      <label class="muted" for="stream-url">Read-only pose stream (port 5002, not 5001)</label>
+      <input id="stream-url" type="url" value="http://127.0.0.1:5002" />
+      <div class="row">
+        <button type="button" id="live-connect">Connect live</button>
+        <button type="button" class="secondary" id="live-disconnect">Disconnect live</button>
+      </div>
+      <p id="live-status" class="muted">Offline canned poses. Live disconnect never sends CMD_RELAX.</p>
+      <dl id="live-telemetry" class="muted"></dl>
       <div class="row">
         <button type="button" data-pose="default">Default stand</button>
         <button type="button" data-pose="stop">Stop</button>
@@ -185,8 +209,8 @@
         <tbody id="leg-table"></tbody>
       </table>
       <p class="muted">
-        Open with a local static server, not TCP 5001. This viewer does not
-        move servos.
+        Canned poses work with no robot. Live uses HTTP 5002 only. This page
+        never opens TCP 5001 and does not move servos.
       </p>
     </aside>
     <div id="canvas-host"></div>
