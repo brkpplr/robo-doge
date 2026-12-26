@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Robo-Doge commanded pose viewer</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1220;
+        --panel: #111827;
+        --ink: #e5eefc;
+        --muted: #93a4c3;
+        --line: #243044;
+        --warn: #fbbf24;
+        --error: #fb7185;
+        --ok: #86efac;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font-family: "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      body {
+        display: grid;
+        grid-template-columns: minmax(280px, 360px) 1fr;
+      }
+      aside {
+        padding: 1rem 1.1rem 1.4rem;
+        background: var(--panel);
+        border-right: 1px solid var(--line);
+        overflow: auto;
+      }
+      h1 {
+        font-size: 1.15rem;
+        margin: 0 0 0.4rem;
+      }
+      .banner {
+        border: 1px solid #92400e;
+        background: #431407;
+        color: #fed7aa;
+        padding: 0.65rem 0.7rem;
+        border-radius: 8px;
+        font-size: 0.88rem;
+        line-height: 1.35;
+        margin: 0 0 1rem;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 0.86rem;
+        line-height: 1.4;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin: 0.8rem 0;
+      }
+      button {
+        background: #1d4ed8;
+        color: white;
+        border: 0;
+        border-radius: 6px;
+        padding: 0.45rem 0.7rem;
+        cursor: pointer;
+        font: inherit;
+      }
+      button.secondary {
+        background: #334155;
+      }
+      button:hover {
+        filter: brightness(1.08);
+      }
+      textarea {
+        width: 100%;
+        min-height: 7.2rem;
+        resize: vertical;
+        background: #0b1220;
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 0.5rem;
+        font: 0.85rem/1.4 ui-monospace, monospace;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8rem;
+        margin-top: 0.8rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.35rem 0.25rem;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      .swatch {
+        display: inline-block;
+        width: 0.7rem;
+        height: 0.7rem;
+        border-radius: 50%;
+        margin-right: 0.35rem;
+        vertical-align: -1px;
+      }
+      #status[data-kind="warn"] {
+        color: var(--warn);
+      }
+      #status[data-kind="error"] {
+        color: var(--error);
+      }
+      #status[data-kind="ok"] {
+        color: var(--ok);
+      }
+      #canvas-host {
+        min-height: 100%;
+      }
+      #canvas-host canvas {
+        display: block;
+      }
+      kbd {
+        font: 0.78rem ui-monospace, monospace;
+        background: #0b1220;
+        padding: 0.05rem 0.3rem;
+        border-radius: 4px;
+      }
+      @media (max-width: 800px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: auto 70vh;
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <aside>
+      <h1>Robo-Doge pose viewer</h1>
+      <p class="banner">
+        This is the pose the software believes: commanded
+        <kbd>Control.point</kbd> plus reconstructed IK. It is not encoder
+        feedback, motion capture, or world odometry. There is no live robot
+        stream in this page.
+      </p>
+      <p class="muted">
+        Body frame only. Hips use the <kbd>postureBalance</kbd> /
+        <kbd>changeCoordinates('Attitude Angle')</kbd> remap. Display Y is up;
+        native +Z (point Y) points toward the feet.
+      </p>
+      <p class="muted">Now showing: <strong id="pose-name">default</strong></p>
+      <div class="row">
+        <button type="button" data-pose="default">Default stand</button>
+        <button type="button" data-pose="stop">Stop</button>
+        <button type="button" data-pose="relax">Relax</button>
+      </div>
+      <label class="muted" for="pose-input">Twelve numbers (leg0 XYZ … leg3 XYZ)</label>
+      <textarea id="pose-input" spellcheck="false"></textarea>
+      <div class="row">
+        <button type="button" id="load-pose">Load pose</button>
+        <button type="button" class="secondary" data-pose="default">Reset default</button>
+      </div>
+      <p id="status" data-kind="ok"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>Leg</th>
+            <th>point XYZ</th>
+            <th>IK a,b,c</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody id="leg-table"></tbody>
+      </table>
+      <p class="muted">
+        Open with a local static server, not TCP 5001. This viewer does not
+        move servos.
+      </p>
+    </aside>
+    <div id="canvas-host"></div>
+    <script type="module" src="./viewer.js"></script>
+  </body>
+</html>
