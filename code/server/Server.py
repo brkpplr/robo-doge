@@ -2,6 +2,8 @@
 import io
 import os
 import time
+import copy
+import types
 import fcntl
 import socket
 import struct
@@ -19,6 +21,8 @@ from Control import *
 from ADS7830 import *
 from Ultrasonic import *
 from Command import COMMAND as cmd
+from PoseStream import POSE_STREAM_PORT, PoseStream
+from pose_snapshot import build_pose_snapshot
 
 class StreamingOutput(io.BufferedIOBase):
     def __init__(self):
@@ -43,6 +47,8 @@ class Server:
         self.control.Thread_conditiona.start()
         self.battery_voltage=[8.4,8.4,8.4,8.4,8.4]
         self.ignore_low_battery = False
+        self.head_angle = 90
+        self.pose_stream = None
     def get_interface_ip(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         return socket.inet_ntoa(fcntl.ioctl(s.fileno(),
@@ -63,7 +69,8 @@ class Server:
         self.server_socket1.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEPORT,1)
         self.server_socket1.bind((HOST, 5001))
         self.server_socket1.listen(1)
-        
+        self._start_pose_stream()
+
     def turn_off_server(self):
         for name in ("connection", "connection1", "server_socket", "server_socket1"):
             connection = getattr(self, name, None)
@@ -76,6 +83,7 @@ class Server:
                     connection.close()
                 except OSError:
                     pass
+        self._stop_pose_stream()
     
     def reset_server(self):
         self.turn_off_server()
@@ -84,6 +92,48 @@ class Server:
         self.instruction=threading.Thread(target=self.receive_instruction)
         self.video.start()
         self.instruction.start()
+    def collect_pose_state(self):
+        imu = self.control.imu
+        updated = bool(getattr(imu, "updated", False))
+        state = types.SimpleNamespace(
+            point=copy.deepcopy(self.control.point),
+            angle=copy.deepcopy(self.control.angle),
+            height=self.control.height,
+            relax_flag=self.control.relax_flag,
+            move_flag=self.control.move_flag,
+            head_angle=self.head_angle,
+            imu_updated=updated,
+        )
+        if updated:
+            state.imu_roll = imu.roll
+            state.imu_pitch = imu.pitch
+            state.imu_yaw = imu.yaw
+        return state
+    def _publish_pose_loop(self):
+        while self.pose_stream is not None and self.pose_stream.running:
+            try:
+                self.pose_stream.publish(build_pose_snapshot(self.collect_pose_state()))
+            except Exception:
+                pass
+            time.sleep(0.1)
+    def _start_pose_stream(self):
+        if self.pose_stream is not None and self.pose_stream.running:
+            return
+        try:
+            self.pose_stream = PoseStream(host="0.0.0.0", port=POSE_STREAM_PORT)
+            self.pose_stream.start()
+            self._pose_thread = threading.Thread(
+                target=self._publish_pose_loop, daemon=True
+            )
+            self._pose_thread.start()
+        except OSError as error:
+            print("Pose stream not started: " + str(error))
+            self.pose_stream = None
+    def _stop_pose_stream(self):
+        stream = self.pose_stream
+        self.pose_stream = None
+        if stream is not None:
+            stream.stop()
     def send_data(self,connect,data):
         try:
             connect.send(data.encode('utf-8'))
@@ -195,7 +245,8 @@ class Server:
                     thread_led=threading.Thread(target=self.led.light,args=(data,))
                     thread_led.start()
                 elif cmd.CMD_HEAD in data:
-                    self.servo.setServoAngle(15,int(data[1]))
+                    self.head_angle=int(data[1])
+                    self.servo.setServoAngle(15,self.head_angle)
                 elif cmd.CMD_SONIC in data:
                     command=cmd.CMD_SONIC+'#'+str(self.sonic.get_distance())+"\n"
                     self.send_data(self.connection1,command)
