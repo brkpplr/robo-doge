@@ -24,5 +24,5 @@ Use this procedure when a case-insensitive Windows worktree cannot represent bot
    ```
    Replace the mode, blob, and path with the actual entry. Verify the result with `git ls-files`.
 6. Do not resolve binary files or generated/vendor files by opening them as text. Choose the correct complete artifact and stage it.
-7. Finish only when `git diff --name-only --diff-filter=U` is empty. Then review `git diff --cached --stat`, run focused syntax checks, and commit only when explicitly requested.
+7. Finish only when `git diff --name-only --diff-filter=U` is empty. Then review `git diff --cached --stat`, run focused syntax checks, and commit the focused resolution with a traceable message when authorized by the workflow.
 8. Do not use `git reset --hard`, force-push, or push to `upstream` as a conflict shortcut.

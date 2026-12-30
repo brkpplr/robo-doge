@@ -58,6 +58,7 @@ Important directories and files:
 - `code/client/point.txt`: desktop-side saved calibration pose.
 - `code/server/point.txt`: Pi-side saved calibration reference/offset source.
 - `docs/raspberry-pi-setup-and-debugging.md`: detailed historical runbook and diagnostic evidence.
+- `tools/offline-pose-viewer/`: browser 3D stick-figure of commanded `Control.point`. Canned poses work offline. Optional live data is HTTP port **5002** (`PoseStream.py`), not 5001 or 8001. Disconnecting 5002 must not send `CMD_RELAX` or move servos. See `docs/offline-3d-pose-viewer.md`.
 
 Do not modify root-level meta-repository files for a Robo-Doge-only task. Changes belong in this repository unless the user explicitly asks for a meta-repo change.
 
@@ -81,8 +82,9 @@ Connected devices and interfaces:
 - ADS7830 ADC: I2C address `0x48`.
 - Buzzer: GPIO17.
 - Camera: OV5647, detected by `rpicam-hello --list-cameras`.
-- Control TCP port: `5001`.
+- Control TCP port: `5001` (single client; disconnect still commands relax).
 - Camera TCP port: `8001`.
+- Read-only pose HTTP port: `5002` (multiple readers; disconnect is inert).
 
 Battery and voltage facts:
 
@@ -181,6 +183,7 @@ The server opens two sockets:
 
 - Port `5001`: command and telemetry connection.
 - Port `8001`: video connection.
+- Port `5002`: read-only commanded-pose HTTP/SSE stream. Not a substitute for 5001. Closing a 5002 client must not relax or actuate.
 
 The command path can work while the camera path fails. Do not treat camera errors as proof that servo control failed.
 
@@ -324,17 +327,22 @@ Commit only after reviewing the diff:
 ```powershell
 git add code\client\Main.py code\client\Client.py code\server\Control.py code\server\Server.py docs\raspberry-pi-setup-and-debugging.md AGENTS.md
 git commit -m "Describe the focused change"
-git push origin main
+git push origin HEAD:refs/heads/local-setup-<machine-name>-machine
 ```
 
 The workspace may also use the meta-repository helper from `C:\Users\bruno\code`:
 
 ```powershell
 Set-Location C:\Users\bruno\code
-oltra --push --repo robo-doge
+oltra --local-setup --machine <machine-name> --repo robo-doge
+oltra --merge-local-setup --machine <machine-name> --repo robo-doge
+oltra --submit-local-setup --machine <machine-name> --repo robo-doge
+# From the repository root:
+Set-Location C:\Users\bruno\code\robo-doge
+git push origin HEAD:refs/heads/local-setup-<machine-name>-machine
 ```
 
-Use the helper only after checking what it will push. Never push unrelated child-repository changes accidentally.
+Use the helper only after checking what it will push. Never push unrelated child-repository changes accidentally. The Pi pull below is a separate runtime deployment step: it reads `main`, but it does not authorize pushing directly to `main`.
 
 On the Pi, first preserve or inspect local changes:
 
@@ -363,6 +371,18 @@ cd code/server
 
 Restart the server only after the code revision is confirmed. A failed SSH attempt means synchronization has not happened; do not claim the Pi is updated until `git log -1` on the Pi confirms the expected commit.
 
+## Branch and Commit Constitution
+
+Follow the [Branch and Commit Constitution](https://github.com/brkpplr/code/blob/main/BRANCH_AND_COMMIT_CONSTITUTION.md):
+
+1. Use `local-setup-<machine-name>-machine` as the one work branch per machine and repository; keep new work off `main`.
+2. Before editing for new work and submission, fetch `origin/main` and fast-forward local `main` to it; never rewrite local `main`. Read-only investigation and Law 6 recovery may come first. Resolve divergence without rewriting history before continuing the affected operation.
+3. Merge refreshed `main` into the machine branch before editing for new work and submission; do not merge or push topic branches through this workflow.
+4. Make focused, traceable commits: include `owner/repo#number` when an issue exists; otherwise name the concrete fix or initiative. Keep unrelated changes separate.
+5. Promptly push committed checkpoints to `origin` on the machine branch. Open or reuse a PR targeting `main`, verify it is open with the correct head and base, and leave it open unless explicitly asked to merge. Never push directly to `main`.
+6. Investigate dirty work and recover as authorized under Law 6; preserve unknown, sensitive, unfinished, or active changes. Do not overwrite, discard, automatically stash, or rewrite history. If recovery is unsafe, stop the affected operation and continue independent work.
+7. Use the canonical clone at `<vault-root>/<repo-name>`; do not create extra clones or worktrees. Before switching away, confirm the machine branch is clean, push all local commits, and verify its remote tip matches. Analyze an existing branch only; if authorized changes are made there, publish and verify them on that existing branch, then return to and verify the machine branch. If publishing is blocked or unauthorized, report it; never redirect work silently or push directly to `main`.
+
 ## Validation Checklist
 
 For a software-only change:
@@ -372,6 +392,13 @@ For a software-only change:
 - Run `git diff --check`.
 - Confirm no secrets or generated files were added.
 - Review the final diff and status.
+
+For the offline 3D pose viewer:
+
+- Serve `tools/offline-pose-viewer/` over HTTP; do not open TCP 5001 or construct `Server` / `Control`.
+- Run `python -m unittest test_kinematics.py test_pose_stream.py` from that folder.
+- Treat the figure as commanded/reconstructed `Control.point`, never as measured pose.
+- Live viewer traffic belongs on HTTP 5002. Use `fake_pose_publisher.py` for a local stream. Do not claim a live robot check unless the Pi server was actually running and that was authorized.
 
 For a read-only Pi diagnostic:
 

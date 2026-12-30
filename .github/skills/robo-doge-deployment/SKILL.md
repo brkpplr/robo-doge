@@ -17,7 +17,7 @@ Windows is the source of truth for intentional code changes. Read `robo-doge/AGE
    git diff --check
    python -m py_compile code\client\Client.py code\client\Main.py code\server\Control.py code\server\Server.py
    ```
-2. Review the diff and commit only the requested changes. Push only to personal `origin` on `main`; the workspace `oltra --push --repo robo-doge` workflow is allowed after review.
+2. Review the diff and commit each focused change with its issue reference or concrete initiative. Push to personal `origin` on `local-setup-<machine-name>-machine`, never directly to `main`. Open or reuse a PR targeting `main` and leave it open unless explicitly asked to merge; `oltra --submit-local-setup --machine <machine-name> --repo robo-doge` handles submission after review.
 3. Do not force-push, reset, or discard local work.
 
 ## Pi
